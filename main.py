@@ -8,6 +8,8 @@ class Game:
     player2attackBoard = []
     turn = 0
     shipIndicator = "\033[44;97m \033[0m"
+    hitIndicator = "\033[41m \033[0m"
+    missIndicator = "\033[47;30m \033[0m"
 
     def __init__(self):
         self.state = "initialized"
@@ -16,12 +18,14 @@ class Game:
     def initBoard(self):
         self.player1board = [["_" for _ in range(10)] for _ in range(10)]
         self.player2board = [["_" for _ in range(10)] for _ in range(10)]
+        self.player1attackBoard = [["_" for _ in range(10)] for _ in range(10)]
+        self.player2attackBoard = [["_" for _ in range(10)] for _ in range(10)]
 
     def clear(self):
         os.system('cls' if os.name == 'nt' else 'clear')
 
-    def printBoard(self, turn):
-        if turn == 1:
+    def printBoard(self):
+        if self.turn % 2 == 0:
             board = self.player1board
         else:
             board = self.player2board
@@ -32,27 +36,27 @@ class Game:
                 print(letter+str(col)+board[row][col], end=" ")
             print()
     
-    def printCompleteBoard(self, turn):
+    def printCompleteBoard(self):
+        self.clear()
+        print("turn "+str(self.turn)+", plauyer "+str(self.turn%2+1)+"'s turn")
         # top
-        if turn % 2 == 0:
+        if self.turn % 2 == 0:
             board = self.player1attackBoard
         else:
             board = self.player2attackBoard
-        self.clear()
         for row in range(10):
             letter = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"][row]
             for col in range(10):
                 print(letter+str(col)+board[row][col], end=" ")
             print()
 
-        print("================================")
+        print("=======================================")
 
         # bottom
-        if turn % 2 == 0:
+        if self.turn % 2 == 0:
             board = self.player1board
         else:
             board = self.player2board
-        self.clear()
         for row in range(10):
             letter = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"][row]
             for col in range(10):
@@ -85,10 +89,12 @@ class Game:
         time.sleep(delay)
 
     def userPlaceLoop(self, player, currentship):
+        # I realized later that there are 2 ships of size 3, maybe I'll fix it later
         if currentship > 5:
+            self.turn+=1
             return
         
-        self.printBoard(player)
+        self.printBoard()
         print(f"Player {player}, place your ship of size {currentship}.")
         orientation = input("Enter orientation (H/V): ").lower()
 
@@ -146,19 +152,52 @@ class Game:
             self.player1board = board
         else:
             self.player2board = board
-            
+    
+    def attack(self):
+        self.printCompleteBoard()
+        print(f"Player {self.turn%2+1}, It's your turn to attack.")
+        attackCoords = input("Enter your attack coordinates (like A0): ").upper()
+        attackCoords = list(attackCoords)
+        attackCoords = [ord(attackCoords[0]) - 65, int(attackCoords[1])]
+
+        if self.turn % 2 == 0:
+            if self.isShip(2, attackCoords[0], attackCoords[1]):
+                self.player1attackBoard[attackCoords[0]][attackCoords[1]] = self.hitIndicator
+                self.player2board[attackCoords[0]][attackCoords[1]] = self.hitIndicator
+                self.printCompleteBoard()
+                self.waitPrint("Hit!", 1)
+            else:
+                self.player1attackBoard[attackCoords[0]][attackCoords[1]] = self.missIndicator
+                self.player2board[attackCoords[0]][attackCoords[1]] = self.missIndicator
+                self.printCompleteBoard()
+                self.waitPrint("Miss!", 1)
+                self.turn += 1
+        else:
+            if self.isShip(1, attackCoords[0], attackCoords[1]):
+                self.player2attackBoard[attackCoords[0]][attackCoords[1]] = self.hitIndicator
+                self.player1board[attackCoords[0]][attackCoords[1]] = self.hitIndicator
+                self.printCompleteBoard()
+                self.waitPrint("Hit!", 1)
+            else:
+                self.player2attackBoard[attackCoords[0]][attackCoords[1]] = self.missIndicator
+                self.player1board[attackCoords[0]][attackCoords[1]] = self.missIndicator
+                self.printCompleteBoard()
+                self.waitPrint("Miss!", 1)
+                self.turn += 1
+
+class Bot:
+    def __init__(self, game):
+        self.game = game
+    
+    def setupBoard(self):
+        
 
 
 Battleship = Game()
-Battleship.printBoard(1)
-Battleship.userPlaceLoop(1, 2) # start placing loop for player 1, ship size 2 (min)
-Battleship.printBoard(1)
-Battleship.waitPrint("Player 1 has finished placing ships. Now it's Player 2's turn.", 5)
-# Battleship.printBoard(2)
-# Battleship.userPlaceLoop(2, 2) # start placing loop for player 2, ship size 2 (min)
-# Battleship.printBoard(2)
+Battleship.printBoard()
+# Battleship.userPlaceLoop(1, 2) # start placing loop for player 1, ship size 2 (min)
 S = Battleship.shipIndicator
-Battleship.setBoard(2, [
+Battleship.setBoard(1, [
     [S  , S  , S  , S  , S  , "_", "_", "_", "_", "_"],
     ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"],
     ["_", S  , "_", "_", "_", "_", S  , S  , S  , S  ],
@@ -170,3 +209,26 @@ Battleship.setBoard(2, [
     ["_", "_", "_", "_", "_", "_", "_", "_", S  , "_"],
     ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"]
 ])
+Battleship.printBoard()
+# Battleship.waitPrint("Player 1 has finished placing ships. Now it's Player 2's turn.", 3)
+
+# Battleship.printBoard(2)
+# Battleship.userPlaceLoop(2, 2) # start placing loop for player 2, ship size 2 (min)
+# Battleship.printBoard(2)
+S = Battleship.shipIndicator
+Battleship.setBoard(2, [
+    [S  , S  , S  , S  , S  , "_", "_", "_", "_", "_"],
+    ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"],
+    ["_", S  , "_", "_", "_", "_", S  , S  , S  , S  ],
+    ["_", S  , "_", "_", "_", "_", "_", "_", "_", "_"],
+    ["_", S  , "_", "_", "_", "_", "_", "_", "_", "_"],
+    ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"],
+    ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"],
+    ["_", "_", "_", "_", "_", "_", "_", "_", S  , "_"],
+    ["_", "_", "_", "_", "_", "_", "_", "_", S  , "_"],
+    ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"]
+])
+# Battleship.waitPrint("Player 2 has finished placing ships.", 3)
+
+# code only for user vs bot
+Battleship.attack()
