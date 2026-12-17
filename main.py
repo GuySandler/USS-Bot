@@ -267,7 +267,7 @@ class autoTester:
     #                     return self.generateRandomBoard(shipArray)
     #     return board
 
-    def testOffensive(self, bot, visuals=True, delay=0.1, verbose=False, maxAttempts=1000): # player 1 is bot, player 2 is whatever
+    def testOffensive(self, bot, visuals=True, delay=0.1, verbose=False, userStep=False, botDebug=False, maxAttempts=1000): # player 1 is bot, player 2 is whatever
         for _ in range(maxAttempts):
             if self.game.isWin(1):
                 break
@@ -275,6 +275,10 @@ class autoTester:
             if visuals:
                 self.game.printCompleteBoard()
                 time.sleep(delay)
+                if botDebug:
+                    bot.printDebug()
+                if userStep:
+                    input("Press Enter to continue...")
 
         data = bot.returnData()
         if verbose:
@@ -292,8 +296,6 @@ class RandomBot:
     shipIndicator = "\033[44;97m \033[0m"
     hitIndicator = "\033[41m \033[0m"
     missIndicator = "\033[47;30m \033[0m"
-
-    
 
     def __init__(self, game, player):
         self.game = game
@@ -355,7 +357,149 @@ class RandomBot:
         else: 
             self.misses+=1
         self.attempts+=1
+
+    def printDebug(self):
+        print(f"Attack Memory: {self.attackMemory}")
+
+class SmartRandomBot:
+    shipIndicator = "\033[44;97m \033[0m"
+    hitIndicator = "\033[41m \033[0m"
+    missIndicator = "\033[47;30m \033[0m"
+
+    def __init__(self, game, player):
+        self.game = game
+        self.player = player
+
+        self.board = [["_" for _ in range(10)] for _ in range(10)]
+        self.attempts = 0
+        self.misses = 0
+        self.hits = 0
+
+        self.attackMemory = [[0 for _ in range(10)] for _ in range(10)]
+        self.searchQueue = []
+        self.isSearchMode = False
+        self.isAttackMode = False
+        self.origin = None
+        self.direction = []
+        self.attackStep = 2
+    
+    def returnData(self):
+        return {
+            "attempts": self.attempts,
+            "misses": self.misses,
+            "hits": self.hits
+        }
+    
+    def generateRandomBoard(self, shipArray):
+        if len(shipArray) == 0:
+            return self.board
+
+        orientation = random.choice(["h", "v"])
+        if orientation == "h":
+            row = random.randint(0,9)
+            col = random.randint(0, 10-shipArray[0])
+            if all(self.board[row][c] == "_" for c in range(col, col+shipArray[0])):
+                for c in range(col, col+shipArray[0]):
+                    self.board[row][c] = self.shipIndicator
+                return self.generateRandomBoard(shipArray[1:])
+            else:
+                # retry
+                return self.generateRandomBoard(shipArray)
+        else:
+            row = random.randint(0, 10-shipArray[0])
+            col = random.randint(0,9)
+            if all(self.board[r][col] == "_" for r in range(row, row+shipArray[0])):
+                for r in range(row, row+shipArray[0]):
+                    self.board[r][col] = self.shipIndicator
+                return self.generateRandomBoard(shipArray[1:])
+            else:
+                # retry
+                return self.generateRandomBoard(shipArray)
+
+    def setupBoard(self): # random ship placement to test defensive
+        shipArray = [2, 3, 3, 4, 5]
+        board = self.generateRandomBoard(shipArray)
+        self.game.setBoard(self.player, board)
+
+    def attack(self, player): # random attack to test offensive, attack x player
+        # random attack until detection, does a cross test, then goes in detected directions
+        attackCoords = None
+        if self.isAttackMode: # attack down a ship
+            if self.direction[0] == "up":
+                attackCoords = [self.origin[0]-self.attackStep, self.origin[1]]
+            elif self.direction[0] == "down":
+                attackCoords = [self.origin[0]+self.attackStep, self.origin[1]]
+            elif self.direction[0] == "left":
+                attackCoords = [self.origin[0], self.origin[1]-self.attackStep]
+            elif self.direction[0] == "right":
+                attackCoords = [self.origin[0], self.origin[1]+self.attackStep]
+            if self.attackMemory[attackCoords[0]][attackCoords[1]] == 1 or not((0 <= attackCoords[0] <= 9 and 0 <= attackCoords[1] <=9)):
+                self.finishedDirection()
+                return self.attack(player) #retry                
+        elif self.isSearchMode: # searching for ship directions
+            attackCoords = self.searchQueue.pop(0)
+            if self.attackMemory[attackCoords[0]][attackCoords[1]] == 1:
+                return self.attack(player) #retry
+        else: # randomly looking for a new bite
+            attackCoords = [random.randint(0,9), random.randint(0,9)]
+            if self.attackMemory[attackCoords[0]][attackCoords[1]] == 1:
+                return self.attack(player) #retry
         
+        self.attackMemory[attackCoords[0]][attackCoords[1]] = 1
+        attackResult = self.game.botAttack(attackCoords[0], attackCoords[1], self.player)
+        
+        if attackResult:
+            if self.isSearchMode:
+                if self.origin[0] > attackCoords[0] and attackCoords[0] > 0:
+                    self.direction.append("up")
+                elif self.origin[0] < attackCoords[0] and attackCoords[0] < 9:
+                    self.direction.append("down")
+                elif attackCoords[1] > self.origin[1] and attackCoords[1] > 0:
+                    self.direction.append("right")
+                elif attackCoords[1] < self.origin[1] and attackCoords[1] < 9:
+                    self.direction.append("left")
+            elif self.isAttackMode:
+                self.attackStep+=1
+            else: 
+                self.isSearchMode = True
+                self.findDirection(attackCoords[0], attackCoords[1])
+                self.origin = attackCoords
+        else:
+            self.finishedDirection()
+                
+                
+        if len(self.searchQueue) == 0 and self.isSearchMode:
+            self.isSearchMode = False
+            self.isAttackMode = True
+
+
+        
+        if attackResult:
+            self.hits+=1
+        else: 
+            self.misses+=1
+        self.attempts+=1
+
+    def findDirection(self, x, y):
+        # left top right bottom
+        if x > 0 and self.attackMemory[x-1][y] == 0:
+            self.searchQueue.append([x-1, y])
+        if y > 0 and self.attackMemory[x][y-1] == 0:
+            self.searchQueue.append([x, y-1])
+        if x < 9 and self.attackMemory[x+1][y] == 0:
+            self.searchQueue.append([x+1, y])
+        if y < 9 and self.attackMemory[x][y+1] == 0:
+            self.searchQueue.append([x, y+1])
+
+    def finishedDirection(self):
+         if self.isAttackMode:
+            self.direction.pop(0)
+            if len(self.direction) == 0:
+                self.isAttackMode = False
+            self.attackStep = 2
+
+    def printDebug(self):
+        print(f"Search Mode: {self.isSearchMode}, Attack Mode: {self.isAttackMode}, Origin: {self.origin}, Direction: {self.direction}, Search Queue: {self.searchQueue}")
 
 
 # Legacy code from before I decided to do automated testing
@@ -403,17 +547,23 @@ class RandomBot:
 Battleship = Game()
 Tester = autoTester(Battleship)
 
-#randomBot offensive testing
-randomBot = RandomBot(Battleship, 1)
-randomBot.setupBoard()
 randomBot2 = RandomBot(Battleship, 2) # just for setup for player 2
 randomBot2.setupBoard()
+#randomBot offensive testing
+# bot = RandomBot(Battleship, 1)
+# bot.setupBoard()
+#smartRandomBot offensive testing
+bot = SmartRandomBot(Battleship,1)
+bot.setupBoard()
+
+
+
 accuracyAvg = 0
 attemptAvg = 0
 runs = 10000
 for _ in range(runs):
     # print(f"Test {_+1}/100")
-    data = Tester.testOffensive(randomBot, visuals=True, delay=0.01, maxAttempts=1000)
+    data = Tester.testOffensive(bot, visuals=True, delay=0.1, userStep=False, botDebug=True)
     accuracyAvg += data['hits'] / data['attempts'] * 100
     attemptAvg += data['attempts']
 print(f"Average accuracy: {accuracyAvg/runs:.2f}%")
