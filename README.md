@@ -4,6 +4,7 @@ I kind of turned this into a "Coding Adventure" project inspired by Sebastian La
 
 
 Many of these bot logics are roughly taken from [this article](https://www.datagenetics.com/blog/december32011/) I found from a 10 year old reddit post
+Also from this [stack math exchange](https://math.stackexchange.com/questions/4297758/the-strategy-of-battleship)
 
 Bots:
 - RandomBot: fully random ship placment, fully random attacks
@@ -18,7 +19,7 @@ Methodology:
 - All bots use the same autoTester script and format
 - I run 1 test: Offensive vs random
 - Each attempt is 1000 runs each with a uniquely random board
-- All results are around +- 1.5
+- All results are up to around +- 1.5
 
 Stats:
 <!-- todo, switch to table -->

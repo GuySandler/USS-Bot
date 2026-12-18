@@ -640,9 +640,9 @@ class GridHunterBot:
                 elif self.origin[0] < attackCoords[0] and attackCoords[0] < 9:
                     self.direction.append("down")
                 elif attackCoords[1] > self.origin[1] and attackCoords[1] > 0:
-                    self.direction.append("right")
-                elif attackCoords[1] < self.origin[1] and attackCoords[1] < 9:
                     self.direction.append("left")
+                elif attackCoords[1] < self.origin[1] and attackCoords[1] < 9:
+                    self.direction.append("right")
             elif self.isAttackMode:
                 self.attackStep+=1
             else: 
@@ -733,8 +733,10 @@ class Bram8Bot:
         self.isAttackMode = False
         self.origin = None
         self.direction = []
-        self.Stage1attackStep = 3
-        self.gridPos = [0,1] # y,x
+        self.stage1attackStep = 4
+        self.stage2attackStep = 2
+        self.gridPos = [0,3] # y,x
+        self.distanceFromEnd = 2
     
     def returnData(self):
         return {
@@ -781,13 +783,13 @@ class Bram8Bot:
         while not success:
             if self.isAttackMode: # attack down a ship
                 if self.direction[0] == "up":
-                    attackCoords = [self.origin[0]-self.attackStep, self.origin[1]]
+                    attackCoords = [self.origin[0]-self.stage2attackStep, self.origin[1]]
                 elif self.direction[0] == "down":
-                    attackCoords = [self.origin[0]+self.attackStep, self.origin[1]]
+                    attackCoords = [self.origin[0]+self.stage2attackStep, self.origin[1]]
                 elif self.direction[0] == "left":
-                    attackCoords = [self.origin[0], self.origin[1]-self.attackStep]
+                    attackCoords = [self.origin[0], self.origin[1]-self.stage2attackStep]
                 elif self.direction[0] == "right":
-                    attackCoords = [self.origin[0], self.origin[1]+self.attackStep]
+                    attackCoords = [self.origin[0], self.origin[1]+self.stage2attackStep]
                 if not((0 <= attackCoords[0] <= 9 and 0 <= attackCoords[1] <=9)) or self.attackMemory[attackCoords[0]][attackCoords[1]] == 1:
                     self.finishedDirection()
                     continue               
@@ -817,17 +819,19 @@ class Bram8Bot:
                 elif self.origin[0] < attackCoords[0] and attackCoords[0] < 9:
                     self.direction.append("down")
                 elif attackCoords[1] > self.origin[1] and attackCoords[1] > 0:
-                    self.direction.append("right")
-                elif attackCoords[1] < self.origin[1] and attackCoords[1] < 9:
                     self.direction.append("left")
+                elif attackCoords[1] < self.origin[1] and attackCoords[1] < 9:
+                    self.direction.append("right")
             elif self.isAttackMode:
-                self.attackStep+=1
+                self.stage2attackStep+=1
             else: 
                 self.isSearchMode = True
                 self.findDirection(attackCoords[0], attackCoords[1])
                 self.origin = attackCoords
+                self.stage2attackStep = 2
         else:
-            self.finishedDirection()
+            if self.isAttackMode:
+                self.finishedDirection()
                 
                 
         if len(self.searchQueue) == 0 and self.isSearchMode and len(self.direction) != 0:
@@ -856,21 +860,23 @@ class Bram8Bot:
     def finishedDirection(self):
          if self.isAttackMode:
             self.direction.pop(0)
+            self.stage2attackStep = 2
             if len(self.direction) == 0:
                 self.isAttackMode = False
-            self.attackStep = 2
 
     def advanceGrid(self):
         # y,x
-        if self.gridPos[1] < 8:
-            self.gridPos[1] += 2
-        else:
-            currentRowType = self.gridPos[1] %  2
-            self.gridPos[0] += 1
-            if self.gridPos[0] > 9:
-                self.gridPos = [0,0]
-            else:
-                self.gridPos[1] = 0 if currentRowType == 1 else 1
+        if self.gridPos[1] < 9-self.distanceFromEnd:
+            self.gridPos[1] += self.stage1attackStep
+            return
+        if self.gridPos[1] < 9+self.distanceFromEnd > 9 and self.gridPos[0] == 9: # pass 2
+            self.gridPos = [0,0]
+            self.stage1attackStep = 4
+            return
+        # currentRowType = self.gridPos[1] %  2
+        self.gridPos[0] += 1
+        self.gridPos[1] = 0 if self.distanceFromEnd == 0 else 4-self.distanceFromEnd
+        self.distanceFromEnd = 0 if self.distanceFromEnd == 3 else self.distanceFromEnd + 1
 
     def printDebug(self):
         print(f"Search Mode: {self.isSearchMode}, Attack Mode: {self.isAttackMode}, Origin: {self.origin}, Direction: {self.direction}, Search Queue: {self.searchQueue}, Grid Position: {self.gridPos}")
@@ -887,8 +893,12 @@ class Bram8Bot:
         self.isAttackMode = False
         self.origin = None
         self.direction = []
-        self.attackStep = 2
-        self.gridPos = [0,1] # y,x
+        self.stage1attackStep = 4
+        self.gridPos = [0,3] # y,x
+        self.distanceFromEnd = 2
+
+    #TODO:
+    # find fix for how a 2 boat can be perfectly between the diagonals
 
 
 # Legacy code from before I decided to do automated testing
@@ -945,20 +955,23 @@ Tester = autoTester(Battleship)
 # bot.setupBoard()
 
 #gridHunterBot offensive testing
-bot = GridHunterBot(Battleship,1)
-bot.setupBoard()
+# bot = GridHunterBot(Battleship,1)
+# bot.setupBoard()
 
+#Bram8Biot offensive testing
+bot = Bram8Bot(Battleship,1)
+bot.setupBoard()
 
 accuracyAvg = 0
 attemptAvg = 0
-runs = 1000
+runs = 10
 for _ in range(runs):
     Battleship.reset()
     randomBot2 = RandomBot(Battleship, 2) # just for setup for player 2
     randomBot2.setupBoard()
     bot.reset()
-    # data = Tester.testOffensive(bot, visuals=True, delay=0.05, userStep=False, botDebug=True)
-    data = Tester.testOffensive(bot, visuals=False, delay=0.00, userStep=False, botDebug=False)
+    data = Tester.testOffensive(bot, visuals=True, delay=0.1, userStep=False, botDebug=True)
+    # data = Tester.testOffensive(bot, visuals=False, delay=0.00, userStep=False, botDebug=False)
     # print(f"Test {_+1}/{str(runs)}")
     accuracyAvg += data['hits'] / data['attempts'] * 100
     attemptAvg += data['attempts']
