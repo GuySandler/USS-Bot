@@ -37,7 +37,7 @@ class Game:
     
     def printCompleteBoard(self):
         self.clear()
-        print("turn "+str(self.turn)+", player "+str(self.turn%2+1)+"'s turn")
+        print("turn "+str(self.turn)+", player "+str(self.turn%2)+"'s turn")
         # top
         if self.turn % 2 == 0:
             board = self.player1attackBoard
@@ -113,34 +113,34 @@ class Game:
                 return
             if abs(startCoords[1] - endCoords[1]) + 1 != shipArray[0]:
                 self.waitPrint("Invalid ship size for the given coordinates.")
-                self.userPlaceLoop(player, shipArray[0])
+                self.userPlaceLoop(player, shipArray)
                 return
             if startCoords[1] > endCoords[1]:
                 startCoords[1], endCoords[1] = endCoords[1], startCoords[1]
             for col in range(startCoords[1], endCoords[1] + 1):
                 if self.isShip(player, startCoords[0], col):
                     self.waitPrint("There is already a ship in that location.")
-                    self.userPlaceLoop(player, shipArray[0])
+                    self.userPlaceLoop(player, shipArray)
                     return
         elif orientation == "v":
             if startCoords[1] != endCoords[1]:
                 self.waitPrint("Invalid coordinates for vertical ship placement.")
-                self.userPlaceLoop(player, shipArray[0])
+                self.userPlaceLoop(player, shipArray)
                 return
-            if abs(startCoords[0] - endCoords[0]) + 1 != shipArray[0]:
+            if abs(startCoords[0] - endCoords[0]) + 1 != shipArray:
                 self.waitPrint("Invalid ship size for the given coordinates.")
-                self.userPlaceLoop(player, shipArray[0])
+                self.userPlaceLoop(player, shipArray)
                 return
             if startCoords[0] > endCoords[0]:
                 startCoords[0], endCoords[0] = endCoords[0], startCoords[0]
             for col in range(startCoords[1], endCoords[1] + 1):
                 if self.isShip(player, startCoords[0], col):
                     self.waitPrint("There is already a ship in that location.")
-                    self.userPlaceLoop(player, shipArray[0])
+                    self.userPlaceLoop(player, shipArray)
                     return
         else:
             self.waitPrint("Invalid orientation. Please enter H or V.")
-            self.userPlaceLoop(player, shipArray[0])
+            self.userPlaceLoop(player, shipArray)
             return
 
         # passed
@@ -153,14 +153,14 @@ class Game:
         else:
             self.player2board = board
     
-    def attack(self):
+    def attack(self, player):
         self.printCompleteBoard()
-        print(f"Player {self.turn%2+1}, It's your turn to attack.")
+        print(f"Player {player}, It's your turn to attack.")
         attackCoords = input("Enter your attack coordinates (like A0): ").upper()
         attackCoords = list(attackCoords)
         attackCoords = [ord(attackCoords[0]) - 65, int(attackCoords[1])]
 
-        if self.turn % 2 == 0:
+        if player == 1:
             if self.isShip(2, attackCoords[0], attackCoords[1]):
                 self.player1attackBoard[attackCoords[0]][attackCoords[1]] = self.hitIndicator
                 self.player2board[attackCoords[0]][attackCoords[1]] = self.hitIndicator
@@ -713,7 +713,7 @@ class GridHunterBot:
         self.attackStep = 2
         self.gridPos = [0,1] # y,x
 
-class Bram8Bot:
+class DiagonalBot:
     shipIndicator = "\033[44;97m \033[0m"
     hitIndicator = "\033[41m \033[0m"
     missIndicator = "\033[47;30m \033[0m"
@@ -804,6 +804,8 @@ class Bram8Bot:
                     continue
             else: # randomly looking for a new bite
                 attackCoords = self.gridPos
+                # if not (0 <= attackCoords[0] <= 9 and 0 <= attackCoords[1] <=9):
+                #     print("Invalid attack coordinates:", attackCoords)
                 if self.attackMemory[attackCoords[0]][attackCoords[1]] == 1:
                     self.advanceGrid()
                     continue
@@ -866,17 +868,37 @@ class Bram8Bot:
 
     def advanceGrid(self):
         # y,x
-        if self.gridPos[1] < 9-self.distanceFromEnd:
-            self.gridPos[1] += self.stage1attackStep
-            return
-        if self.gridPos[1] < 9+self.distanceFromEnd > 9 and self.gridPos[0] == 9: # pass 2
-            self.gridPos = [0,0]
+        if self.gridPos[0] >= 9 and self.gridPos[1] + 4 > 9:
+            if self.stage1attackStep == 4:
+                self.gridPos = [0, 0]
+                self.stage1attackStep = 3
+                self.distanceFromEnd = 0
+                return
+            if self.stage1attackStep == 3:
+                self.gridPos = [0, 1]
+                self.stage1attackStep = 2
+                self.distanceFromEnd = 0
+                return
+            if self.stage1attackStep == 2:
+                self.gridPos = [0, 2]
+                self.stage1attackStep = 1
+                self.distanceFromEnd = 0
+                return
+            self.gridPos = [0, 0]
             self.stage1attackStep = 4
+            self.distanceFromEnd = 0
             return
-        # currentRowType = self.gridPos[1] %  2
+        nextCol = self.gridPos[1] + 4
+        if nextCol <= 9:
+            self.gridPos[1] = nextCol
+            return
         self.gridPos[0] += 1
-        self.gridPos[1] = 0 if self.distanceFromEnd == 0 else 4-self.distanceFromEnd
-        self.distanceFromEnd = 0 if self.distanceFromEnd == 3 else self.distanceFromEnd + 1
+        if self.gridPos[0] > 9:
+            self.gridPos[1] = nextCol
+            return
+        startOffset = {4:3, 3:0, 2: 1, 1:2}[self.stage1attackStep]
+        self.gridPos[1] = (startOffset + self.gridPos[0]) % 4
+        self.distanceFromEnd = (self.distanceFromEnd + 1) % 4
 
     def printDebug(self):
         print(f"Search Mode: {self.isSearchMode}, Attack Mode: {self.isAttackMode}, Origin: {self.origin}, Direction: {self.direction}, Search Queue: {self.searchQueue}, Grid Position: {self.gridPos}")
@@ -897,83 +919,69 @@ class Bram8Bot:
         self.gridPos = [0,3] # y,x
         self.distanceFromEnd = 2
 
-    #TODO:
-    # find fix for how a 2 boat can be perfectly between the diagonals
+#potencial future: grid and diagonal bot with surround ship detection
 
-
-# Legacy code from before I decided to do automated testing
-# Battleship = Game()
-# Battleship.printBoard()
-# # Battleship.userPlaceLoop(1, [2, 3, 3, 4, 5]) # start placing loop for player 1, ship size 2 (min)
-# S = Battleship.shipIndicator
-# Battleship.setBoard(1, [
-#     [S  , S  , S  , S  , S  , "_", "_", "_", "_", "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"],
-#     ["_", S  , "_", "_", "_", "_", S  , S  , S  , S  ],
-#     ["_", S  , "_", "_", "_", "_", "_", "_", "_", "_"],
-#     ["_", S  , "_", "_", "_", "_", "_", "_", "_", "_"],
-#     ["_", "_", "_", "_", S  , S  , S  , "_", "_", "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", S  , "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", S  , "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"]
-# ])
-# Battleship.printBoard()
-# # Battleship.waitPrint("Player 1 has finished placing ships. Now it's Player 2's turn.", 3)
-
-# # Battleship.printBoard(2)
-# # Battleship.userPlaceLoop(2, [2, 3, 3, 4, 5]) # start placing loop for player 2, ship size 2 (min)
-# # Battleship.printBoard(2)
-# S = Battleship.shipIndicator
-# Battleship.setBoard(2, [
-#     [S  , S  , S  , S  , S  , "_", "_", "_", "_", "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"],
-#     ["_", S  , "_", "_", "_", "_", S  , S  , S  , S  ],
-#     ["_", S  , "_", "_", "_", "_", "_", "_", "_", "_"],
-#     ["_", S  , "_", "_", "_", "_", "_", "_", "_", "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", S  , "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", S  , "_"],
-#     ["_", "_", "_", "_", "_", "_", "_", "_", "_", "_"]
-# ])
-# # Battleship.waitPrint("Player 2 has finished placing ships.", 3)
-
-# # code only for user vs bot
-# Battleship.attack()
-
-
+# player v bot
 Battleship = Game()
-Tester = autoTester(Battleship)
+Battleship.initBoard()
+# Battleship.userPlaceLoop(1, [2, 3, 3, 4, 5]) # start placing loop for player 1, ship size 2 (min)
+# if you are lazy you can just uncomment this and comment the userPlaceLoop
+userplacebot = RandomBot(Battleship, 1)
+userplacebot.setupBoard()
 
-#randomBot offensive testing
-# bot = RandomBot(Battleship, 1)
-# bot.setupBoard()
+Battleship.printBoard()
+# Battleship.waitPrint("Player 1 has finished placing ships. Now it's Player 2's turn.", 3)
 
-#smartRandomBot offensive testing
-# bot = SmartRandomBot(Battleship,1)
-# bot.setupBoard()
-
-#gridHunterBot offensive testing
-# bot = GridHunterBot(Battleship,1)
-# bot.setupBoard()
-
-#Bram8Biot offensive testing
-bot = Bram8Bot(Battleship,1)
+# uncomment your bot opponent:
+bot = RandomBot(Battleship, 2) # random bot
+# bot = SmartRandomBot(Battleship, 2) # smart random bot
+# bot = GridHunterBot(Battleship, 2) # grid hunter bot
+# bot = DiagonalBot(Battleship, 2) # diagonal bot
 bot.setupBoard()
 
-accuracyAvg = 0
-attemptAvg = 0
-runs = 10
-for _ in range(runs):
-    Battleship.reset()
-    randomBot2 = RandomBot(Battleship, 2) # just for setup for player 2
-    randomBot2.setupBoard()
-    bot.reset()
-    data = Tester.testOffensive(bot, visuals=True, delay=0.1, userStep=False, botDebug=True)
-    # data = Tester.testOffensive(bot, visuals=False, delay=0.00, userStep=False, botDebug=False)
-    # print(f"Test {_+1}/{str(runs)}")
-    accuracyAvg += data['hits'] / data['attempts'] * 100
-    attemptAvg += data['attempts']
-print(f"Average accuracy: {accuracyAvg/runs:.2f}%")
-print(f"Average attempts: {attemptAvg/runs:.2f}")
+while Battleship.isWin(1) == False and Battleship.isWin(2) == False:
+    Battleship.attack(1)
+    if Battleship.isWin(1):
+        break
+    bot.attack(1, visuals=False)
+    Battleship.turn+=1
+    time.sleep(0.075)
+    if Battleship.isWin(2):
+        break
+
+
+# # Bot tester
+# Battleship = Game()
+# Tester = autoTester(Battleship)
+
+# #randomBot offensive testing
+# # bot = RandomBot(Battleship, 1)
+# # bot.setupBoard()
+
+# #smartRandomBot offensive testing
+# # bot = SmartRandomBot(Battleship,1)
+# # bot.setupBoard()
+
+# #gridHunterBot offensive testing
+# # bot = GridHunterBot(Battleship,1)
+# # bot.setupBoard()
+
+# #DiagonalBot offensive testing
+# # bot = DiagonalBot(Battleship,1)
+# # bot.setupBoard()
+
+# accuracyAvg = 0
+# attemptAvg = 0
+# runs = 1000
+# for _ in range(runs):
+#     Battleship.reset()
+#     randomBot2 = RandomBot(Battleship, 2) # just for setup for player 2
+#     randomBot2.setupBoard()
+#     bot.reset()
+#     data = Tester.testOffensive(bot, visuals=True, delay=0.075, userStep=True, botDebug=True)
+#     # data = Tester.testOffensive(bot, visuals=False, delay=0.00, userStep=False, botDebug=False)
+#     # print(f"Test {_+1}/{str(runs)}")
+#     accuracyAvg += data['hits'] / data['attempts'] * 100
+#     attemptAvg += data['attempts']
+# print(f"Average accuracy: {accuracyAvg/runs:.2f}%")
+# print(f"Average attempts: {attemptAvg/runs:.2f}")
